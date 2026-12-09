@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coffee Rating Application</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <p class="eyebrow">Live SQLite Leaderboard</p>
+      <h1>Coffee Rating Application</h1>
+      <p class="subtitle">Click Vote on your favorite coffee. Every vote is saved directly to SQLite.</p>
+    </header>
+
+    <div id="status-banner" class="status-banner" role="status" hidden></div>
+
+    <section class="leaderboard-card" aria-label="Coffee voting list">
+      <div class="leaderboard-head">
+        <h2>Coffees Ranked by Votes</h2>
+        <span id="total-votes" class="total-badge">Total Votes: 0</span>
+      </div>
+
+      <ul id="coffee-list" class="coffee-list">
+        <li class="loading">Loading coffees...</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const coffeeListEl = document.getElementById("coffee-list");
+    const totalVotesEl = document.getElementById("total-votes");
+    const statusBannerEl = document.getElementById("status-banner");
+
+    function showBanner(message, isError = false) {
+      statusBannerEl.textContent = message;
+      statusBannerEl.className = isError ? "status-banner error" : "status-banner info";
+      statusBannerEl.hidden = false;
+    }
+
+    function renderItems(items) {
+      coffeeListEl.innerHTML = "";
+      let sumVotes = 0;
+
+      items.forEach((item, index) => {
+        sumVotes += item.votes;
+
+        const li = document.createElement("li");
+        li.className = item.is_leader ? "coffee-item leader" : "coffee-item";
+
+        const leftGroup = document.createElement("div");
+        leftGroup.className = "coffee-info";
+
+        const rankBadge = document.createElement("span");
+        rankBadge.className = "rank";
+        rankBadge.textContent = `#${index + 1}`;
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "coffee-name";
+        nameEl.textContent = item.name;
+
+        leftGroup.appendChild(rankBadge);
+        leftGroup.appendChild(nameEl);
+
+        if (item.is_leader) {
+          const leaderBadge = document.createElement("span");
+          leaderBadge.className = "leader-badge";
+          leaderBadge.textContent = "Leader";
+          leftGroup.appendChild(leaderBadge);
+        }
+
+        const rightGroup = document.createElement("div");
+        rightGroup.className = "coffee-actions";
+
+        const voteCountEl = document.createElement("span");
+        voteCountEl.className = "vote-count";
+        voteCountEl.textContent = `${item.votes} ${item.votes === 1 ? "vote" : "votes"}`;
+
+        const voteBtn = document.createElement("button");
+        voteBtn.type = "button";
+        voteBtn.className = "vote-btn";
+        voteBtn.textContent = "Vote";
+        voteBtn.setAttribute("aria-label", `Vote for ${item.name}`);
+
+        voteBtn.addEventListener("click", async () => {
+          try {
+            const response = await fetch(`/items/${item.id}/vote`, {
+              method: "POST",
+            });
+            const data = await response.json();
+
+            if (!response.ok) {
+              showBanner(data.error || `Could not record vote (${response.status}).`, true);
+              return;
+            }
+
+            renderItems(data.items);
+            showBanner(`Voted for ${data.voted_item.name} (now ${data.voted_item.votes} votes).`);
+          } catch (err) {
+            showBanner("Network error while recording vote.", true);
+          }
+        });
+
+        rightGroup.appendChild(voteCountEl);
+        rightGroup.appendChild(voteBtn);
+
+        li.appendChild(leftGroup);
+        li.appendChild(rightGroup);
+        coffeeListEl.appendChild(li);
+      });
+
+      totalVotesEl.textContent = `Total Votes: ${sumVotes}`;
+    }
+
+    async function loadItems() {
+      try {
+        const response = await fetch("/items");
+        const data = await response.json();
+        if (!response.ok) {
+          showBanner(data.error || "Failed to load coffee items.", true);
+          return;
+        }
+        renderItems(data.items);
+      } catch (err) {
+        showBanner("Unable to connect to the Flask server.", true);
+      }
+    }
+
+    loadItems();
+  </script>
+</body>
+</html>
